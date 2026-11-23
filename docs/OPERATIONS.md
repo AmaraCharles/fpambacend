@@ -1,10 +1,10 @@
 # FPAMAS backend — operations runbook
 
 For whoever keeps the API running: configuration, backups, monitoring and what
-to do when something goes wrong. The API is on Render; the database is MongoDB
+to do when something goes wrong. The API is on Heroku (`https://fpam-backend-1f0eb23d26db.herokuapp.com`); the database is MongoDB
 Atlas; the dashboard is built into the `fpam-real` repo and served by Vercel.
 
-## 1. Environment variables (Render → service → Environment)
+## 1. Environment variables (Heroku → app → Settings → Config Vars)
 
 | Variable | Required | Purpose |
 |---|---|---|
@@ -24,10 +24,10 @@ System Admins can see which of these are working under **System health** in the 
 
 Do this now if a secret was ever shared in chat, email or a log, and once a year otherwise.
 
-1. **Database password** — Atlas → Database Access → edit the user → new password. Update `MONGO_URI` on Render (and any local `.env`), then redeploy.
-2. **Atlas network access** — allow only Render's outbound IPs (or `0.0.0.0/0` with a strong password if Render's free plan has no fixed IP); remove old personal IPs.
-3. **JWT secret** — set a new random `JWT_SECRET` on Render. Everyone is signed out.
-4. **User passwords** — the login route logged plain-text passwords until October 2026. Ask every user to change theirs (shield icon → Password), admins first, and purge old Render logs if possible.
+1. **Database password** — Atlas → Database Access → edit the user → new password. Update `MONGO_URI` in the Heroku config vars (and any local `.env`); Heroku restarts the app.
+2. **Atlas network access** — allow only the API's outbound IPs (Heroku has no fixed IP without an add-on such as Fixie or QuotaGuard, so otherwise `0.0.0.0/0` with a strong password; the daily backup job on GitHub also needs access); remove old personal IPs.
+3. **JWT secret** — set a new random `JWT_SECRET` in the Heroku config vars. Everyone is signed out.
+4. **User passwords** — the login route logged plain-text passwords until October 2026. Ask every user to change theirs (shield icon → Password), admins first, and purge old server logs (Render and Heroku) if possible.
 
 ## 3. Backups and restore
 
@@ -52,9 +52,9 @@ Keep the passphrase somewhere other than GitHub (e.g. the department's password 
 
 ## 4. Monitoring
 
-- **Uptime:** point an uptime checker (e.g. UptimeRobot, free) at `https://fpambacend.onrender.com/api/system/ping`. It returns 503 when the database is unreachable.
+- **Uptime:** point an uptime checker (e.g. UptimeRobot, free) at `https://fpam-backend-1f0eb23d26db.herokuapp.com/api/system/ping`. It returns 503 when the database is unreachable.
 - **Errors:** dashboard → System health → *Recent errors* shows server 500s and errors users' browsers hit (kept 30 days).
-- **Cold starts:** Render's free plan sleeps after ~15 idle minutes. `.github/workflows/keep-warm.yml` pings the API every 10 minutes in working hours; the dashboard also shows a "waking up" banner. A paid Render plan removes the problem entirely (then delete the workflow).
+- **Cold starts:** low-cost plans (Heroku Eco, Render free) sleep when idle. `.github/workflows/keep-warm.yml` pings the API every 10 minutes in working hours; the dashboard also shows a "waking up" banner. A paid Render plan removes the problem entirely (then delete the workflow).
 
 ## 5. Tests and CI
 
@@ -65,13 +65,13 @@ Keep the passphrase somewhere other than GitHub (e.g. the department's password 
 - **Two-step sign-in:** required for System Admins, Supervisors and Sub-Heads (they're shown a setup screen until it's on; change with `MFA_REQUIRED_ROLES`); optional for everyone else under Account security. Admins can reset it for someone who lost their phone (Users → shield button). Recovery codes work once each.
 - **Sign out everywhere:** password changes/resets, deactivation and the Sessions tab revoke every token.
 - **Uploads:** every file's contents are checked against its type before storage (disguised executables, scripted PDFs and macro files are rejected).
-- **API docs:** `https://fpambacend.onrender.com/api/docs`.
+- **API docs:** `https://fpam-backend-1f0eb23d26db.herokuapp.com/api/docs`.
 
 ## 7. If something breaks
 
 | Symptom | Check |
 |---|---|
-| Dashboard says "Cannot reach the server" | `/api/system/ping`; Render dashboard logs; Atlas status |
+| Dashboard says "Cannot reach the server" | `/api/system/ping`; Heroku logs (`heroku logs --tail` or the dashboard's *More → View logs*); Atlas status |
 | Everyone suddenly signed out | `JWT_SECRET` changed? |
-| No emails | System health → Email check; Render logs show `[mail] SMTP not configured` |
+| No emails | System health → Email check; Heroku logs show `[mail] SMTP not configured` |
 | Upload rejected "contents don't match its type" | The file was renamed (e.g. a .heic saved as .jpg) — export it properly |
