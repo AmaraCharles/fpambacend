@@ -330,6 +330,11 @@ const assetSchema = new Schema({
     updatedBy: { type: Types.ObjectId, ref: 'User' },
     updatedAt: Date,
   },
+  // The public website's asset list (assets.html) shows every approved asset
+  // with public details and one photo, unless staff hide it here.
+  publicListing: {
+    hidden: { type: Boolean, default: false },
+  },
 
   xlDatasets: [{
     _id:          { type: Types.ObjectId, auto: true },

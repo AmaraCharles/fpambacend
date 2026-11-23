@@ -2,7 +2,7 @@
 // ── PUBLIC GALLERY (staff side) ───────────────────────────────────────────────
 // Mount at: app.use('/api/gallery', require('./routes/gallery_routes'));
 //
-// PATCH /api/gallery/assets/:id   — { enabled, caption } show/hide an asset on the website gallery
+// PATCH /api/gallery/assets/:id   — { enabled, caption, hidden } gallery on/off, and hidden from the public asset list
 // GET   /api/gallery/assets       — assets currently shown (for the dashboard)
 //
 // The public side is GET /api/public/gallery and /api/public/photos/:fileId
@@ -41,7 +41,7 @@ router.get('/assets', ...auth, async (_req, res) => {
 
 router.patch('/assets/:id', ...auth, requireGallery, auditLog('GALLERY_UPDATED', 'Asset'), async (req, res) => {
   try {
-    const asset = await Asset.findOne(idQuery(req.params.id), { assetId: 1, type: 1, approvalStatus: 1, photos: 1, publicGallery: 1, 'meReports._id': 1 }).lean();
+    const asset = await Asset.findOne(idQuery(req.params.id), { assetId: 1, type: 1, approvalStatus: 1, photos: 1, publicGallery: 1, publicListing: 1, 'meReports._id': 1 }).lean();
     if (!asset) return res.status(404).json({ error: 'Asset not found' });
     const enabled = !!req.body?.enabled;
     if (enabled) {
@@ -49,6 +49,8 @@ router.patch('/assets/:id', ...auth, requireGallery, auditLog('GALLERY_UPDATED',
       if (asset.approvalStatus && asset.approvalStatus !== 'Approved') return res.status(422).json({ error: 'Only approved assets can be shown publicly' });
       if (!generalPhotos(asset).length) return res.status(422).json({ error: 'Add at least one photo first' });
     }
+    // Hide/show on the public asset list (independent of the gallery).
+    const listing = req.body?.hidden !== undefined ? { 'publicListing.hidden': !!req.body.hidden } : {};
     const publicGallery = {
       enabled,
       caption: req.body?.caption !== undefined ? String(req.body.caption).trim().slice(0, 300) : asset.publicGallery?.caption || '',
@@ -56,9 +58,9 @@ router.patch('/assets/:id', ...auth, requireGallery, auditLog('GALLERY_UPDATED',
     };
     // Only this field: a full save() would re-validate the whole record, and
     // older assets can hold values that no longer pass (e.g. retired types).
-    await Asset.updateOne({ _id: asset._id }, { $set: { publicGallery } });
+    await Asset.updateOne({ _id: asset._id }, { $set: { publicGallery, ...listing } });
     res.locals.auditEntityId = asset.assetId;
-    res.json({ publicGallery });
+    res.json({ publicGallery, publicListing: { hidden: req.body?.hidden !== undefined ? !!req.body.hidden : !!asset.publicListing?.hidden } });
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
 

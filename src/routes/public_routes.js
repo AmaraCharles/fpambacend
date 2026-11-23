@@ -2,6 +2,7 @@
 // ── PUBLIC (no sign-in) ───────────────────────────────────────────────────────
 // Mount at: app.use('/api/public', require('./routes/public_routes'));
 //
+// GET  /api/public/assets               — the website's asset list: public details + one photo
 // GET  /api/public/assets/:id           — the few details printed on an asset's QR label
 // POST /api/public/assets/:id/reports   — report a problem with an asset
 // GET  /api/public/gallery              — assets staff chose to show on the website gallery
@@ -27,6 +28,62 @@ const PUBLIC_FIELDS = { assetId: 1, assetCode: 1, name: 1, type: 1, mda: 1, stat
 function publicView(a) {
   return { assetId: a.assetId, assetCode: a.assetCode || null, name: a.name, type: a.type || '', mda: a.mda || '', state: a.state || '', lga: a.lga || '' };
 }
+
+// ── Public asset list (assets.html) ──────────────────────────────────────────
+// Every approved asset except security sites and ones staff hid: name, type,
+// MDA, state/LGA and one general photo. Never condition, values, coordinates,
+// documents or M&E photos.
+const LISTED = () => ({
+  type: { $nin: BLOCKED_TYPES },
+  approvalStatus: { $in: ['Approved', null] },
+  'publicListing.hidden': { $ne: true },
+});
+const escapeRe = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+router.get('/assets', publicReadLimiter, async (req, res) => {
+  try {
+    const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 24, 1), 60);
+    const page = Math.max(parseInt(req.query.page, 10) || 1, 1);
+    const base = LISTED();
+    const q = { ...base };
+    const text = String(req.query.q || '').trim().slice(0, 80);
+    if (text) {
+      const re = new RegExp(escapeRe(text), 'i');
+      q.$or = [{ name: re }, { mda: re }, { lga: re }, { state: re }];
+    }
+    if (req.query.state) q.state = String(req.query.state).slice(0, 60);
+    if (req.query.type && !BLOCKED_TYPES.includes(req.query.type)) q.type = String(req.query.type).slice(0, 60);
+    if (req.query.photos === '1') q['photos.0'] = { $exists: true };
+
+    const [docs, total, facets, byType] = await Promise.all([
+      Asset.find(q, { name: 1, type: 1, mda: 1, state: 1, lga: 1, photos: 1, 'meReports._id': 1 })
+        // Assets with photos first, then by name.
+        .sort({ 'photos.0': -1, name: 1 }).skip((page - 1) * limit).limit(limit).lean(),
+      Asset.countDocuments(q),
+      page === 1 ? Asset.aggregate([
+        { $match: base },
+        { $group: { _id: null, total: { $sum: 1 }, states: { $addToSet: '$state' }, types: { $addToSet: '$type' }, mdas: { $addToSet: '$mda' } } },
+      ]) : Promise.resolve(null),
+      page === 1 ? Asset.aggregate([{ $match: base }, { $group: { _id: '$type', n: { $sum: 1 } } }]) : Promise.resolve(null),
+    ]);
+    const items = docs.map(a => {
+      const cover = generalPhotos(a)[0];
+      return { id: String(a._id), name: a.name, type: a.type || '', mda: a.mda || '', state: a.state || '', lga: a.lga || '', photo: cover ? `/public/photos/${cover.fileId}` : null };
+    });
+    const out = { items, total, page, pages: Math.ceil(total / limit) };
+    if (facets) {
+      const f = facets[0] || { total: 0, states: [], types: [], mdas: [] };
+      const clean = list => list.filter(Boolean).sort();
+      out.summary = {
+        total: f.total, states: clean(f.states).length, mdas: clean(f.mdas).length,
+        byType: Object.fromEntries((byType || []).filter(t => t._id).map(t => [t._id, t.n])),
+      };
+      out.filters = { states: clean(f.states), types: clean(f.types) };
+    }
+    res.set('Cache-Control', 'public, max-age=120');
+    res.json(out);
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
 
 router.get('/assets/:id', publicReadLimiter, async (req, res) => {
   try {
@@ -61,11 +118,15 @@ router.get('/photos/:fileId', publicPhotoLimiter, async (req, res) => {
     if (!Types.ObjectId.isValid(req.params.fileId)) return res.status(404).end();
     const fileId = new Types.ObjectId(req.params.fileId);
     const asset = await Asset.findOne(
-      { 'publicGallery.enabled': true, type: { $nin: BLOCKED_TYPES }, 'photos.fileId': fileId },
-      { photos: 1, 'meReports._id': 1 },
+      { type: { $nin: BLOCKED_TYPES }, 'photos.fileId': fileId },
+      { photos: 1, 'meReports._id': 1, publicGallery: 1, publicListing: 1, approvalStatus: 1 },
     ).lean();
-    const allowed = (asset && generalPhotos(asset).some(p => String(p.fileId) === String(fileId)))
-      || await News.exists({ status: 'published', 'cover.fileId': fileId });
+    const general = asset ? generalPhotos(asset) : [];
+    const isFile = p => String(p.fileId) === String(fileId);
+    // Gallery assets: all general photos. Listed assets: only the cover (first general photo).
+    const inGallery = asset?.publicGallery?.enabled && general.some(isFile);
+    const listed = asset && !asset.publicListing?.hidden && [undefined, null, 'Approved'].includes(asset.approvalStatus) && general[0] && isFile(general[0]);
+    const allowed = inGallery || listed || await News.exists({ status: 'published', 'cover.fileId': fileId });
     if (!allowed) return res.status(404).end();
     res.set('Cross-Origin-Resource-Policy', 'cross-origin');   // shown on the public site's own domain
     if (!(await photoSvc.streamPhoto(fileId, res))) res.status(404).end();

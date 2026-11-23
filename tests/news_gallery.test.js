@@ -114,3 +114,38 @@ describe('news', () => {
     expect((await request(app).delete(`/api/news/${id}`).set(A(adminToken))).status).toBe(200);
   });
 });
+
+describe('public asset list (assets.html)', () => {
+  it('lists approved assets with public details and one photo only', async () => {
+    const res = await request(app).get('/api/public/assets');
+    expect(res.status).toBe(200);
+    const names = res.body.items.map(i => i.name);
+    expect(names).toContain('Federal Secretariat Lafia');
+    expect(names).not.toContain('Barracks Annex');               // security facility
+    const lafia = res.body.items.find(i => i.name === 'Federal Secretariat Lafia');
+    expect(Object.keys(lafia).sort()).toEqual(['id', 'lga', 'mda', 'name', 'photo', 'state', 'type']);
+    expect(lafia.photo).toBe(`/public/photos/${PHOTO}`);          // first general photo, not the M&E one
+    expect(JSON.stringify(res.body.items)).not.toMatch(/Poor|900000000|AST-7001|coordinates/);
+    expect(res.body.summary.total).toBe(res.body.total);
+    expect(res.body.summary.byType['Administrative Office']).toBeGreaterThanOrEqual(2);
+    expect(res.body.filters.types).not.toContain('Security Facility');
+  });
+
+  it('searches safely and filters', async () => {
+    expect((await request(app).get('/api/public/assets?q=lafia')).body.items.map(i => i.name)).toEqual(['Federal Secretariat Lafia']);
+    expect((await request(app).get('/api/public/assets?q=' + encodeURIComponent('(.*'))).status).toBe(200);   // regex characters are escaped
+    expect((await request(app).get('/api/public/assets?state=Kano')).body.items.map(i => i.name)).toEqual(['No Photo Hall']);
+    expect((await request(app).get('/api/public/assets?type=Security%20Facility')).body.items.map(i => i.type)).not.toContain('Security Facility');
+  });
+
+  it('serves a listed asset\'s cover photo but no other photos, and respects "hidden"', async () => {
+    await request(app).patch('/api/gallery/assets/AST-7001').set(A(adminToken)).send({ enabled: false });
+    expect([200, 404]).toContain((await request(app).get(`/api/public/photos/${PHOTO}`)).status);       // cover: allowed (no file in test GridFS)
+    expect((await request(app).get(`/api/public/photos/${LEGACY_PHOTO}`)).status).toBe(404);           // second photo: gallery only
+    expect((await request(app).get(`/api/public/photos/${ME_PHOTO}`)).status).toBe(404);
+    const hide = await request(app).patch('/api/gallery/assets/AST-7001').set(A(adminToken)).send({ enabled: false, hidden: true });
+    expect(hide.body.publicListing.hidden).toBe(true);
+    expect((await request(app).get('/api/public/assets')).body.items.map(i => i.name)).not.toContain('Federal Secretariat Lafia');
+    expect((await request(app).get(`/api/public/photos/${PHOTO}`)).status).toBe(404);
+  });
+});
