@@ -132,10 +132,90 @@ personSchema.index({ kind: 1, status: 1 });
 personSchema.index({ schoolId: 1 });
 personSchema.index({ licenceExpiry: 1 });
 
+// ── Phase 2: cohorts, sessions & attendance, assessment results ─────────────
+const COHORT_STATUSES = ['planning', 'published', 'completed', 'cancelled'];
+const cohortSchema = new Schema({
+  code:        { type: String, required: true, unique: true },     // COH-FC-2026-0001
+  name:        { type: String, required: true, trim: true, maxlength: 160 },
+  programmeId: { type: Types.ObjectId, ref: 'CdrProgramme', required: true },
+  tradeCode:   { type: String, default: '' },
+  // Snapshot of the curriculum the cohort is taught and assessed against (fixed at publish).
+  curriculumVersion: Number,
+  competencies: [{ type: String }],
+  schoolId:    { type: Types.ObjectId, ref: 'CdrSchool', required: true },
+  state:       { type: String, default: '' },
+  trainerIds:  [{ type: Types.ObjectId, ref: 'CdrPerson' }],
+  traineeIds:  [{ type: Types.ObjectId, ref: 'CdrPerson' }],
+  startDate:   Date,
+  endDate:     Date,
+  status:      { type: String, enum: COHORT_STATUSES, default: 'planning' },
+  history:     [historySchema],
+  createdBy:   { type: Types.ObjectId, ref: 'User' },
+}, { timestamps: true });
+cohortSchema.index({ status: 1 });
+cohortSchema.index({ traineeIds: 1 });
+cohortSchema.index({ trainerIds: 1 });
+
+const ATTENDANCE_STATUSES = ['present', 'late', 'absent', 'excused'];
+const markSchema = new Schema({
+  personId: { type: Types.ObjectId, ref: 'CdrPerson', required: true },
+  code:     String,
+  status:   { type: String, enum: ATTENDANCE_STATUSES, required: true },
+  method:   { type: String, enum: ['qr', 'manual', 'auto'], default: 'manual' },   // auto = marked absent when the session closed
+  at:       { type: Date, default: Date.now },                    // when the trainee was scanned / marked (device time)
+  by:       { type: String, default: '' },
+  note:     { type: String, default: '' },
+  clientId: { type: String, default: '' },                         // de-duplicates offline re-sends
+}, { _id: false });
+
+const sessionSchema = new Schema({
+  cohortId:  { type: Types.ObjectId, ref: 'CdrCohort', required: true, index: true },
+  date:      { type: String, required: true },                     // YYYY-MM-DD (WAT)
+  start:     { type: String, default: '09:00' },                   // HH:MM
+  end:       { type: String, default: '13:00' },
+  topic:     { type: String, maxlength: 160, default: '' },
+  lateAfter: { type: Number, min: 0, max: 240, default: 15 },      // minutes after start
+  status:    { type: String, enum: ['scheduled', 'live', 'closed'], default: 'scheduled' },
+  openedAt:  Date,
+  closedAt:  Date,
+  attendance: [markSchema],
+}, { timestamps: true });
+sessionSchema.index({ cohortId: 1, date: 1 });
+
+const amendmentSchema = new Schema({
+  reason:      { type: String, required: true },
+  proposed:    { scores: [Number], outcome: String, notes: String },
+  status:      { type: String, enum: ['pending', 'approved', 'rejected'], default: 'pending' },
+  requestedBy: { id: Types.ObjectId, name: String, at: { type: Date, default: Date.now } },
+  decidedBy:   { id: Types.ObjectId, name: String, at: Date },
+  decisionNote:{ type: String, default: '' },
+}, { _id: true });
+
+const resultSchema = new Schema({
+  cohortId:       { type: Types.ObjectId, ref: 'CdrCohort', required: true },
+  personId:       { type: Types.ObjectId, ref: 'CdrPerson', required: true },
+  personCode:     String,
+  competencyCode: { type: String, required: true },
+  criteria:       [{ text: String, score: { type: Number, min: 0, max: 4, default: null }, _id: false }],
+  notes:          { type: String, maxlength: 2000, default: '' },
+  outcome:        { type: String, enum: ['', 'competent', 'not_yet_competent'], default: '' },
+  status:         { type: String, enum: ['draft', 'signed'], default: 'draft' },
+  evidence:       [fileSchema],
+  signedBy:       { id: Types.ObjectId, name: String, at: Date },
+  amendments:     [amendmentSchema],
+  history:        [historySchema],
+}, { timestamps: true });
+resultSchema.index({ cohortId: 1, personId: 1, competencyCode: 1 }, { unique: true });
+resultSchema.index({ personId: 1 });
+resultSchema.index({ 'amendments.status': 1 });
+
 module.exports = {
   School: mongoose.model('CdrSchool', schoolSchema, 'cdr_schools'),
   Programme: mongoose.model('CdrProgramme', programmeSchema, 'cdr_programmes'),
   Competency: mongoose.model('CdrCompetency', competencySchema, 'cdr_competencies'),
   Person: mongoose.model('CdrPerson', personSchema, 'cdr_people'),
-  SCHOOL_STATUSES,
+  Cohort: mongoose.model('CdrCohort', cohortSchema, 'cdr_cohorts'),
+  Session: mongoose.model('CdrSession', sessionSchema, 'cdr_sessions'),
+  Result: mongoose.model('CdrResult', resultSchema, 'cdr_results'),
+  SCHOOL_STATUSES, COHORT_STATUSES, ATTENDANCE_STATUSES,
 };

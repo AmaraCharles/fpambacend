@@ -132,6 +132,7 @@ app.use('/api/public',        require('./routes/public_routes'));     // no sign
 app.use('/api/reports',       require('./routes/reports_routes'));
 app.use('/api/btm',           require('./routes/btm_routes'));
 app.use('/api/cdr',           require('./routes/cdr_routes'));        // training & capacity registry
+app.use('/api/cdr',           require('./routes/cdr_assessment_routes'));   // registry phase 2: cohorts, attendance, assessment
 app.use('/api/news',          require('./routes/news_routes'));
 app.use('/api/gallery',       require('./routes/gallery_routes'));
 app.use('/api/access-requests', require('./routes/access_requests_routes'));

@@ -2,7 +2,8 @@
 // ── BUILDING TRAINING & MAINTENANCE CAPACITY DEVELOPMENT REGISTRY (staff) ────
 // Mount at: app.use('/api/cdr', require('./routes/cdr_routes'));
 //
-// GET    /summary                         dashboard figures and alerts
+// GET    /summary                         dashboard figures and alerts (incl. phase 2 cohorts/attendance)
+// Phase 2 (cohorts, attendance, assessment) lives in cdr_assessment_routes.js.
 // Schools:      GET / POST /schools · GET / PATCH /schools/:id · POST /schools/:id/submit
 //               POST /schools/:id/verify { decision: verified|rejected, note } · POST /schools/:id/suspend { note }
 //               POST /schools/:id/documents (multipart "file", kind) · GET|DELETE /schools/:id/documents/:fileId
@@ -18,7 +19,8 @@
 // division — and never the person who registered the record.
 
 const router = require('express').Router();
-const { School, Programme, Competency, Person, SCHOOL_STATUSES } = require('../models/Cdr');
+const { School, Programme, Competency, Person, Cohort, Result, SCHOOL_STATUSES } = require('../models/Cdr');
+const { cohortAttendance, completionRate } = require('../services/cdrProgress');
 const { STATES, ZONES, zoneOf, registryId } = require('../utils/cdr');
 const { authenticate } = require('../middleware/auth');
 const { resolvePermissions } = require('../middleware/resolvePermissions');
@@ -70,6 +72,17 @@ router.get('/summary', ...view, wrap(async (req, res) => {
     School.countDocuments({ status: 'verified', lastVerifiedAt: { $lt: yearAgo } }),
     Person.aggregate([{ $match: { kind: 'trainee', status: 'active' } }, { $group: { _id: '$state', n: { $sum: 1 } } }]),
   ]);
+  // Phase 2: cohorts, attendance (closed sessions in the last 30 days) and completion.
+  const [cohortCounts, running, pendingAmendments, completion] = await Promise.all([
+    Cohort.aggregate([{ $group: { _id: '$status', n: { $sum: 1 } } }]),
+    Cohort.find({ status: 'published' }, { _id: 1 }).lean(),
+    Result.countDocuments({ 'amendments.status': 'pending' }),
+    completionRate(),
+  ]);
+  const att30 = await cohortAttendance(running.map(c => c._id), new Date(Date.now() - 30 * 86400000));
+  const tot = Object.values(att30).reduce((a, x) => ({ p: a.p + x.present + x.late, d: a.d + x.present + x.late + x.absent }), { p: 0, d: 0 });
+  const lowAttendance = Object.values(att30).filter(x => x.rate !== null && x.rate < 80).length;
+  const cc = Object.fromEntries(cohortCounts.map(c => [c._id, c.n]));
   const sc = Object.fromEntries(schoolCounts.map(c => [c._id, c.n]));
   const pc = Object.fromEntries(programmes.map(c => [c._id, c.n]));
   const zones = Object.keys(ZONES).map(z => ({ zone: z, schools: 0, trainees: 0 }));
@@ -84,7 +97,12 @@ router.get('/summary', ...view, wrap(async (req, res) => {
   if (expiring) alerts.push({ level: 'warning', text: `${expiring} trainer licence${expiring === 1 ? '' : 's'} expire within 30 days`, link: '/btm/people?kind=trainer&expiring=1' });
   if (staleSchools) alerts.push({ level: 'notice', text: `${staleSchools} verified school${staleSchools === 1 ? ' has' : 's have'} not been re-verified in 12 months`, link: '/btm/schools?status=verified' });
   if (cond.Critical || cond.Poor) alerts.push({ level: cond.Critical ? 'critical' : 'notice', text: `${cond.Critical + cond.Poor} school facilit${cond.Critical + cond.Poor === 1 ? 'y is' : 'ies are'} in poor or critical condition`, link: '/btm/schools?status=verified' });
+  if (lowAttendance) alerts.push({ level: 'notice', text: `${lowAttendance} cohort${lowAttendance === 1 ? ' is' : 's are'} below 80% attendance`, link: '/btm/assessment?low=1' });
+  if (pendingAmendments) alerts.push({ level: 'warning', text: `${pendingAmendments} result amendment${pendingAmendments === 1 ? '' : 's'} awaiting supervisor approval`, link: '/btm/assessment?tab=amendments' });
   res.json({
+    cohorts: { running: cc.published || 0, planning: cc.planning || 0, completed: cc.completed || 0 },
+    attendanceRate: tot.d ? Math.round((tot.p / tot.d) * 100) : null,
+    completionRate: completion,
     schools: { verified: sc.verified || 0, pending: sc.pending || 0, draft: sc.draft || 0, rejected: sc.rejected || 0, suspended: sc.suspended || 0 },
     programmes: { published: pc.published || 0, draft: pc.draft || 0 },
     trainers: { verified: trainers, pending: pendingTrainers, expiringSoon: expiring },
@@ -446,4 +464,5 @@ router.get('/people/:id/evidence/:fileId', ...view, requireManage, wrap(async (r
 }));
 
 module.exports = router;
-module.exports.canManage = canManage;
+// Shared with the phase 2 routes (cdr_assessment_routes.js).
+Object.assign(module.exports, { canManage, canVerify, view, edit, requireVerify, wrap, str, who, byId });
