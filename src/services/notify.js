@@ -13,6 +13,7 @@
 //   Form request reviewed (status change)   The MDA agent                     ✓       ✓     ✓
 //   Certificate issued                      The MDA agent                     ✓       ✓     ✓
 //   Data-quality fix assigned               The assignee                      ✓       ✓
+//   Training school application submitted   System Admins, BTM division      ✓       ✓
 //   Access request (register.html)          System Admins                     ✓       ✓
 //   Public report from a QR scan            The asset's MDA Agents, approvers,  ✓       ✓
 //                                           Building Training & Maintenance
@@ -213,6 +214,21 @@ exports.publicReportSubmitted = report => run(async () => {
   ] }, PROJ).lean());
   if (agents.length) await deliver(agents, { ...base, link: '/portal?tab=reports', email: email('/portal?tab=reports') });
   if (staff.length) await deliver(staff, { ...base, link: '/reports', email: email('/reports') });
+});
+
+// ── Training registry: school applications ───────────────────────────────────
+exports.schoolSubmitted = school => run(async () => {
+  const staff = await User.find({ isActive: true, $or: [{ role: 'System Admin' }, { division: 'Building Training & Maintenance' }] }, PROJ).lean();
+  await deliver(staff, {
+    type: 'CDR_SCHOOL_SUBMITTED', title: 'Training school awaiting verification', icon: 'fa-school', color: '#f0a500',
+    body: `${school.name} (${[school.lga, school.state].filter(Boolean).join(', ')}) applied to join the training registry as ${school.code}.`,
+    link: '/btm/schools?status=pending',
+    email: {
+      subject: `Training school application ${school.code}: ${school.name}`, heading: 'A training school applied to join the registry',
+      lines: [`${school.name}, ${[school.lga, school.state].filter(Boolean).join(', ')}, submitted its registration (${school.code}).`, 'It needs verification by a Sub-Head or Supervisor in the division, or a System Admin.'],
+      cta: { label: 'Review applications', url: `${appUrl()}/btm/schools?status=pending` },
+    },
+  });
 });
 
 // ── Access requests (register.html) ──────────────────────────────────────────

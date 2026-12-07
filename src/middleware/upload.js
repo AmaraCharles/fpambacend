@@ -58,4 +58,13 @@ const ocrUploader = createUploader(env.MAX_PHOTO_SIZE_MB, [
   'text/plain',
 ]);
 
-module.exports = { photoUploader, documentUploader, excelUploader, ocrUploader };
+// Training registry evidence: site plans, accreditation, ownership papers,
+// trainer licences — scanned (images) or PDFs/Word files.
+const evidenceUploader = createUploader(env.MAX_DOCUMENT_SIZE_MB, [
+  'application/pdf',
+  'application/msword',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'image/jpeg', 'image/jpg', 'image/png', 'image/webp',
+]);
+
+module.exports = { photoUploader, documentUploader, excelUploader, ocrUploader, evidenceUploader };

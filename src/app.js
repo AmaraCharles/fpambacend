@@ -127,9 +127,11 @@ app.use('/api/form-requests', formRequestsRoute);
 app.use('/api/notifications', require('./routes/notifications_routes'));
 app.use('/api/system',        require('./routes/system_routes'));
 app.use('/api/data-quality',  require('./routes/data_quality_routes'));
+app.use('/api/public/schools', require('./routes/cdr_public_routes'));   // no sign-in: training school portal
 app.use('/api/public',        require('./routes/public_routes'));     // no sign-in: QR label scans
 app.use('/api/reports',       require('./routes/reports_routes'));
 app.use('/api/btm',           require('./routes/btm_routes'));
+app.use('/api/cdr',           require('./routes/cdr_routes'));        // training & capacity registry
 app.use('/api/news',          require('./routes/news_routes'));
 app.use('/api/gallery',       require('./routes/gallery_routes'));
 app.use('/api/access-requests', require('./routes/access_requests_routes'));
