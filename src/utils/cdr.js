@@ -40,4 +40,14 @@ async function registryId(entity, state, year = new Date().getFullYear()) {
   return `${prefix}-${String(n).padStart(4, '0')}`;
 }
 
-module.exports = { STATE_CODES, STATES, ZONES, zoneOf, registryId, nextSeq };
+// Approximate state centres (lat, lng) for the skills map when a school has no coordinates.
+const STATE_CENTROIDS = {
+  Abia: [5.45, 7.52], Adamawa: [9.33, 12.4], 'Akwa Ibom': [5.0, 7.85], Anambra: [6.22, 6.94], Bauchi: [10.5, 10.0], Bayelsa: [4.77, 6.07],
+  Benue: [7.34, 8.74], Borno: [11.88, 13.15], 'Cross River': [5.87, 8.6], Delta: [5.7, 5.93], Ebonyi: [6.26, 8.01], Edo: [6.63, 5.93],
+  Ekiti: [7.72, 5.31], Enugu: [6.54, 7.44], FCT: [8.9, 7.18], Gombe: [10.36, 11.19], Imo: [5.57, 7.06], Jigawa: [12.23, 9.56],
+  Kaduna: [10.38, 7.71], Kano: [11.75, 8.52], Katsina: [12.38, 7.63], Kebbi: [11.49, 4.23], Kogi: [7.73, 6.69], Kwara: [8.97, 4.39],
+  Lagos: [6.52, 3.58], Nasarawa: [8.54, 8.31], Niger: [9.93, 5.6], Ogun: [6.98, 3.47], Ondo: [6.91, 5.15], Osun: [7.56, 4.52],
+  Oyo: [8.16, 3.62], Plateau: [9.22, 9.52], Rivers: [4.84, 6.91], Sokoto: [13.05, 5.32], Taraba: [7.99, 10.77], Yobe: [12.29, 11.44], Zamfara: [12.12, 6.22],
+};
+
+module.exports = { STATE_CODES, STATES, ZONES, zoneOf, registryId, nextSeq, STATE_CENTROIDS };

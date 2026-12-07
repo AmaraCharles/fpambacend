@@ -134,7 +134,8 @@ app.use('/api/reports',       require('./routes/reports_routes'));
 app.use('/api/btm',           require('./routes/btm_routes'));
 app.use('/api/cdr',           require('./routes/cdr_routes'));        // training & capacity registry
 app.use('/api/cdr',           require('./routes/cdr_assessment_routes'));
-app.use('/api/cdr',           require('./routes/cdr_certificate_routes'));  // registry phase 3: certificates, passports   // registry phase 2: cohorts, attendance, assessment
+app.use('/api/cdr',           require('./routes/cdr_certificate_routes'));  // registry phase 3: certificates, passports
+app.use('/api/cdr',           require('./routes/cdr_reports_routes'));      // registry phase 4: outcomes, skills gaps, map, reports   // registry phase 2: cohorts, attendance, assessment
 app.use('/api/news',          require('./routes/news_routes'));
 app.use('/api/gallery',       require('./routes/gallery_routes'));
 app.use('/api/access-requests', require('./routes/access_requests_routes'));

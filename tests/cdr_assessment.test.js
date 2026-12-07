@@ -154,7 +154,7 @@ describe('assessment results', () => {
     expect([p1.body.person.status, p2.body.person.status]).toEqual(['completed', 'active']);
     const prog = await api('get', `/people/${t1._id}/progress`, btmToken);
     expect(prog.body.competencies).toEqual({ competent: 1, total: 1 });
-    expect((await api('get', '/summary', btmToken)).body.completionRate).toBe(50);
+    expect((await api('get', '/summary', btmToken)).body.completionRate).toBe(0);   // certified ÷ enrolled; no certificates issued yet
     expect((await api('patch', `/cohorts/${cohortId}`, btmToken, { name: 'x' })).status).toBe(409);
   });
 });

@@ -243,7 +243,57 @@ const certificateSchema = new Schema({
 certificateSchema.index({ personId: 1, cohortId: 1 });
 certificateSchema.index({ status: 1, createdAt: -1 });
 
+// ── Phase 4: graduate follow-up, skills demand, governed reports ────────────
+const FOLLOWUP_STATUSES = ['employed', 'self_employed', 'further_training', 'unemployed', 'unreachable'];
+const followUpSchema = new Schema({
+  personId:   { type: Types.ObjectId, ref: 'CdrPerson', required: true },
+  certificateId: { type: Types.ObjectId, ref: 'CdrCertificate' },
+  round:      { type: String, enum: ['3m', '6m', '12m'], default: '6m' },     // months after certification
+  channel:    { type: String, enum: ['sms', 'call_centre', 'employer_survey', 'in_person'], required: true },
+  status:     { type: String, enum: FOLLOWUP_STATUSES, required: true },
+  inTrade:    { type: Boolean, default: null },                              // working in the trade trained for
+  monthlyIncome: { type: Number, min: 0, max: 100000000 },                    // naira
+  employer:   { type: String, maxlength: 160, default: '' },                 // staff-only
+  state:      { type: String, default: '' },                                 // where the graduate now works
+  note:       { type: String, maxlength: 500, default: '' },
+  recordedBy: { id: Types.ObjectId, name: String },
+  contactedAt:{ type: Date, default: Date.now },
+}, { timestamps: true });
+followUpSchema.index({ personId: 1, round: 1 });
+followUpSchema.index({ contactedAt: -1 });
+
+const demandSchema = new Schema({
+  tradeCode:  { type: String, default: '' },         // a programme trade code, when there is one
+  trade:      { type: String, required: true, trim: true, maxlength: 80 },
+  state:      { type: String, default: 'National' },
+  workersNeeded: { type: Number, min: 0, max: 10000000, required: true },
+  level:      { type: String, enum: ['High', 'Medium', 'Low'], default: 'Medium' },
+  source:     { type: String, maxlength: 160, default: '' },  // e.g. Employer survey Q1 2026, FMHUD project pipeline
+  period:     { type: String, maxlength: 40, default: '' },
+  note:       { type: String, maxlength: 500, default: '' },
+  createdBy:  { id: Types.ObjectId, name: String },
+}, { timestamps: true });
+
+const REPORT_STATUSES = ['draft', 'review', 'approved'];
+const reportSchema = new Schema({
+  reportKey:  { type: String, required: true },
+  title:      String,
+  definitionVersion: String,
+  period:     { from: Date, to: Date, label: String },
+  status:     { type: String, enum: REPORT_STATUSES, default: 'draft' },
+  data:       { type: Schema.Types.Mixed },             // frozen snapshot: kpis, tables, notes
+  generatedBy:{ id: Types.ObjectId, name: String, at: Date },
+  submittedBy:{ id: Types.ObjectId, name: String, at: Date },
+  approvedBy: { id: Types.ObjectId, name: String, at: Date },
+  history:    [historySchema],
+}, { timestamps: true });
+reportSchema.index({ reportKey: 1, createdAt: -1 });
+
 module.exports = {
+  FollowUp: mongoose.model('CdrFollowUp', followUpSchema, 'cdr_followups'),
+  SkillDemand: mongoose.model('CdrSkillDemand', demandSchema, 'cdr_skill_demand'),
+  Report: mongoose.model('CdrReport', reportSchema, 'cdr_reports'),
+  FOLLOWUP_STATUSES, REPORT_STATUSES,
   Certificate: mongoose.model('CdrCertificate', certificateSchema, 'cdr_certificates'),
   CERT_STATUSES,
   School: mongoose.model('CdrSchool', schoolSchema, 'cdr_schools'),

@@ -52,18 +52,16 @@ async function competentSets(cohortId) {
   return out;
 }
 
-// Completion rate across completed cohorts: trainees competent in every
-// competency of their cohort ÷ trainees enrolled. null when no cohort has finished.
+// Completion rate (spec definition): certified trainees ÷ eligible enrolments,
+// i.e. issued certificates from completed cohorts ÷ trainees enrolled in them.
+// null when no cohort has finished. Same definition as the reports (cdrReports.js).
 async function completionRate() {
-  const done = await Cohort.find({ status: 'completed' }, { traineeIds: 1, competencies: 1 }).lean();
-  let enrolled = 0, completed = 0;
-  for (const c of done) {
-    if (!c.traineeIds.length) continue;
-    const sets = await competentSets(c._id);
-    enrolled += c.traineeIds.length;
-    completed += c.traineeIds.filter(t => c.competencies.length && c.competencies.every(code => sets[String(t)]?.has(code))).length;
-  }
-  return enrolled ? Math.round((completed / enrolled) * 100) : null;
+  const { Certificate } = require('../models/Cdr');
+  const done = await Cohort.find({ status: 'completed' }, { traineeIds: 1 }).lean();
+  const enrolled = done.reduce((n, c) => n + c.traineeIds.length, 0);
+  if (!enrolled) return null;
+  const certified = await Certificate.countDocuments({ cohortId: { $in: done.map(c => c._id) }, status: 'issued' });
+  return Math.round((certified / enrolled) * 100);
 }
 
 module.exports = { cohortAttendance, personAttendance, competentSets, completionRate, rate };
