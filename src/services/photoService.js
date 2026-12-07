@@ -4,6 +4,7 @@ const exifr = require('exifr');
 const { Readable } = require('stream');
 const { getBuckets } = require('../config/gridfs');
 const { Types } = require('mongoose');
+const { pipeGridFS } = require('../utils/gridfsStream');
 
 const THUMB_SIZE = 300;
 const MAX_DIM    = 2048;
@@ -70,7 +71,7 @@ async function streamPhoto(fileId, res) {
 
   res.set('Content-Type', 'image/jpeg');
   res.set('Cache-Control', 'public, max-age=31536000, immutable');
-  bucket.openDownloadStream(new Types.ObjectId(fileId)).pipe(res);
+  pipeGridFS(bucket, new Types.ObjectId(fileId), res, 'photo');
   return true;
 }
 
@@ -120,7 +121,7 @@ async function streamGenericFile(fileId, res) {
   const f = files[0];
   res.set('Content-Type', f.metadata?.mimeType || 'application/octet-stream');
   res.set('Content-Disposition', `inline; filename="${f.metadata?.originalName || f.filename}"`);
-  bucket.openDownloadStream(new Types.ObjectId(fileId)).pipe(res);
+  pipeGridFS(bucket, new Types.ObjectId(fileId), res, 'file');
   return true;
 }
 

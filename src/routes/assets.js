@@ -14,6 +14,7 @@ const notify                              = require('../services/notify');
 const { normalizeState, NIGERIA_STATES }  = require('../utils/states');
 const Asset                               = require('../models/Asset');
 const { ObjectId }                        = require('mongodb');
+const { pipeGridFS } = require('../utils/gridfsStream');
 
 const auth = [authenticate, resolvePermissions, scopeFilter];
 
@@ -95,7 +96,7 @@ async function streamFromGridFS(bucketName, gridfsId, res) {
   res.set('Content-Disposition', `inline; filename="${encodeURIComponent(file.filename)}"`);
   res.set('Content-Length',      file.length);
   res.set('Cache-Control',       'private, max-age=3600');
-  bucket.openDownloadStream(gridfsId).pipe(res);
+  pipeGridFS(bucket, gridfsId, res, file.filename);
 }
 
 // ── ASSET CRUD ────────────────────────────────────────────────────────────────

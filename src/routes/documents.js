@@ -9,6 +9,7 @@ const { resolvePermissions, requirePerm } = require('../middleware/resolvePermis
 const { scopeFilter }        = require('../middleware/scopeFilter');
 const { auditLog }           = require('../middleware/auditMiddleware');
 const { documentUploader }   = require('../middleware/upload');
+const { pipeGridFS } = require('../utils/gridfsStream');
 
 const auth = [authenticate, resolvePermissions, scopeFilter];
 
@@ -85,7 +86,7 @@ router.get('/:fileId', ...auth, async (req, res, next) => {
     const f = files[0];
     res.set('Content-Type', f.metadata?.mimeType || 'application/octet-stream');
     res.set('Content-Disposition', `attachment; filename="${f.metadata?.originalName || f.filename}"`);
-    bucket.openDownloadStream(oid).pipe(res);
+    pipeGridFS(bucket, oid, res, 'document');
   } catch (err) { next(err); }
 });
 

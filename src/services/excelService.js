@@ -3,6 +3,7 @@ const ExcelJS = require('exceljs');
 const { Readable } = require('stream');
 const { getBuckets } = require('../config/gridfs');
 const { Types } = require('mongoose');
+const { pipeGridFS } = require('../utils/gridfsStream');
 
 /**
  * Store raw Excel file in GridFS and parse column headers + row count.
@@ -80,7 +81,7 @@ async function streamExcel(fileId, res) {
   const f = files[0];
   res.set('Content-Type', f.metadata?.mimeType || 'application/octet-stream');
   res.set('Content-Disposition', `attachment; filename="${f.metadata?.originalName || f.filename}"`);
-  bucket.openDownloadStream(new Types.ObjectId(fileId)).pipe(res);
+  pipeGridFS(bucket, new Types.ObjectId(fileId), res, 'spreadsheet');
   return true;
 }
 
