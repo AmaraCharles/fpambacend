@@ -126,6 +126,16 @@ const personSchema = new Schema({
   consent:   { given: { type: Boolean, default: false }, at: Date, by: String },   // NDPA consent recorded at registration
   evidence:  [fileSchema],
   history:   [historySchema],
+  // Phase 3: digital skills passport. The share link holds a random token; only
+  // its hash is stored. Detail (competencies, training history) is shown only
+  // when the trainee has agreed to it.
+  passport: {
+    tokenHash: { type: String, index: true, sparse: true },
+    createdAt: Date, createdBy: String,
+    detail:    { type: Boolean, default: false },
+    detailConsent: { at: Date, by: String },
+    revokedAt: Date, revokedBy: String,
+  },
   createdBy: { type: Types.ObjectId, ref: 'User' },
 }, { timestamps: true });
 personSchema.index({ kind: 1, status: 1 });
@@ -209,7 +219,33 @@ resultSchema.index({ cohortId: 1, personId: 1, competencyCode: 1 }, { unique: tr
 resultSchema.index({ personId: 1 });
 resultSchema.index({ 'amendments.status': 1 });
 
+// ── Phase 3: certificates ───────────────────────────────────────────────────
+// requested (eligibility checked) → issued (approved; number + QR) | rejected; issued → revoked.
+const CERT_STATUSES = ['requested', 'issued', 'rejected', 'revoked'];
+const who = { id: Types.ObjectId, name: String, at: Date };
+const certificateSchema = new Schema({
+  number:     { type: String, unique: true, sparse: true },       // BCTM-26-004829, assigned when issued
+  checkCode:  { type: String, default: '' },                       // 6 characters printed on the certificate and in the QR
+  status:     { type: String, enum: CERT_STATUSES, default: 'requested' },
+  personId:   { type: Types.ObjectId, ref: 'CdrPerson', required: true },
+  cohortId:   { type: Types.ObjectId, ref: 'CdrCohort', required: true },
+  // Snapshot at request time, so the certificate never changes if records are edited later.
+  holderName: String, personCode: String,
+  programmeName: String, tradeCode: String, trade: String, level: String,
+  schoolName: String, cohortCode: String, curriculumVersion: Number,
+  competencies: [{ code: String, title: String, _id: false }],
+  attendanceRate: Number,
+  requestedBy: who, decidedBy: who, decisionNote: { type: String, default: '' },
+  issuedAt:   Date,
+  revokedBy:  who, revokeReason: { type: String, default: '' },
+  history:    [historySchema],
+}, { timestamps: true });
+certificateSchema.index({ personId: 1, cohortId: 1 });
+certificateSchema.index({ status: 1, createdAt: -1 });
+
 module.exports = {
+  Certificate: mongoose.model('CdrCertificate', certificateSchema, 'cdr_certificates'),
+  CERT_STATUSES,
   School: mongoose.model('CdrSchool', schoolSchema, 'cdr_schools'),
   Programme: mongoose.model('CdrProgramme', programmeSchema, 'cdr_programmes'),
   Competency: mongoose.model('CdrCompetency', competencySchema, 'cdr_competencies'),

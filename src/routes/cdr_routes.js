@@ -19,7 +19,7 @@
 // division — and never the person who registered the record.
 
 const router = require('express').Router();
-const { School, Programme, Competency, Person, Cohort, Result, SCHOOL_STATUSES } = require('../models/Cdr');
+const { School, Programme, Competency, Person, Cohort, Result, Certificate, SCHOOL_STATUSES } = require('../models/Cdr');
 const { cohortAttendance, completionRate } = require('../services/cdrProgress');
 const { STATES, ZONES, zoneOf, registryId } = require('../utils/cdr');
 const { authenticate } = require('../middleware/auth');
@@ -73,12 +73,14 @@ router.get('/summary', ...view, wrap(async (req, res) => {
     Person.aggregate([{ $match: { kind: 'trainee', status: 'active' } }, { $group: { _id: '$state', n: { $sum: 1 } } }]),
   ]);
   // Phase 2: cohorts, attendance (closed sessions in the last 30 days) and completion.
-  const [cohortCounts, running, pendingAmendments, completion] = await Promise.all([
+  const [cohortCounts, running, pendingAmendments, completion, certCounts] = await Promise.all([
     Cohort.aggregate([{ $group: { _id: '$status', n: { $sum: 1 } } }]),
     Cohort.find({ status: 'published' }, { _id: 1 }).lean(),
     Result.countDocuments({ 'amendments.status': 'pending' }),
     completionRate(),
+    Certificate.aggregate([{ $group: { _id: '$status', n: { $sum: 1 } } }]),
   ]);
+  const certs = Object.fromEntries(certCounts.map(c => [c._id, c.n]));
   const att30 = await cohortAttendance(running.map(c => c._id), new Date(Date.now() - 30 * 86400000));
   const tot = Object.values(att30).reduce((a, x) => ({ p: a.p + x.present + x.late, d: a.d + x.present + x.late + x.absent }), { p: 0, d: 0 });
   const lowAttendance = Object.values(att30).filter(x => x.rate !== null && x.rate < 80).length;
@@ -99,7 +101,9 @@ router.get('/summary', ...view, wrap(async (req, res) => {
   if (cond.Critical || cond.Poor) alerts.push({ level: cond.Critical ? 'critical' : 'notice', text: `${cond.Critical + cond.Poor} school facilit${cond.Critical + cond.Poor === 1 ? 'y is' : 'ies are'} in poor or critical condition`, link: '/btm/schools?status=verified' });
   if (lowAttendance) alerts.push({ level: 'notice', text: `${lowAttendance} cohort${lowAttendance === 1 ? ' is' : 's are'} below 80% attendance`, link: '/btm/assessment?low=1' });
   if (pendingAmendments) alerts.push({ level: 'warning', text: `${pendingAmendments} result amendment${pendingAmendments === 1 ? '' : 's'} awaiting supervisor approval`, link: '/btm/assessment?tab=amendments' });
+  if (certs.requested) alerts.push({ level: 'warning', text: `${certs.requested} certificate${certs.requested === 1 ? '' : 's'} awaiting approval`, link: '/btm/certificates' });
   res.json({
+    certificates: { issued: certs.issued || 0, requested: certs.requested || 0, revoked: certs.revoked || 0 },
     cohorts: { running: cc.published || 0, planning: cc.planning || 0, completed: cc.completed || 0 },
     attendanceRate: tot.d ? Math.round((tot.p / tot.d) * 100) : null,
     completionRate: completion,
